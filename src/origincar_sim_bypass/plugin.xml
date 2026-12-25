@@ -1,0 +1,8 @@
+<library path="origincar_sim_bypass">
+  <class name="origincar_sim_bypass/LabRPP" type="origincar_sim_bypass::LabRPP" base_class_type="nav2_core::Controller">
+    <description>Domain-0 wall-time, forward-only laboratory RPP, limited to 0.24 m/s.</description>
+  </class>
+  <class name="origincar_sim_bypass/BypassRPP" type="origincar_sim_bypass::BypassRPP" base_class_type="nav2_core::Controller">
+    <description>Simulation-only Digua segment replacement with RPP tracking and collision checks.</description>
+  </class>
+</library>

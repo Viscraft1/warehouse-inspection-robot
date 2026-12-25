@@ -1,0 +1,41 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <!-- 包名：和 CMakeLists.txt 中的 project(origincar_mapping) 必须一致。 -->
+  <name>origincar_mapping</name>
+  <!-- 包版本。 -->
+  <version>0.1.0</version>
+  <!-- 包说明：本包集中放建图、地图服务器和定位相关配置。 -->
+  <description>Mapping launch and configuration for Origincar simulation.</description>
+  <!-- 维护者和许可证是 ROS 包描述文件的必填信息。 -->
+  <maintainer email="xjl@example.com">xjl</maintainer>
+  <license>Apache-2.0</license>
+
+  <!-- 构建工具依赖：本包用 ament_cmake 安装 Python 脚本、launch 和配置文件。 -->
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>tf2</depend>
+  <depend>tf2_geometry_msgs</depend>
+  <depend>tf2_ros</depend>
+
+  <!-- lifecycle_msgs: 自定义生命周期脚本调用 GetState/ChangeState 服务。 -->
+  <exec_depend>lifecycle_msgs</exec_depend>
+  <!-- nav2_map_server: 加载和保存占据栅格地图。 -->
+  <exec_depend>nav2_map_server</exec_depend>
+  <!-- rclpy: localization_lifecycle_bringup.py 使用 Python ROS 2 客户端库。 -->
+  <exec_depend>rclpy</exec_depend>
+  <!-- slam_toolbox: 在线建图使用的 SLAM 节点。 -->
+  <exec_depend>slam_toolbox</exec_depend>
+  <!-- teleop_twist_keyboard: 建图时常用键盘遥控小车移动。 -->
+  <exec_depend>teleop_twist_keyboard</exec_depend>
+
+  <export>
+    <!-- 声明构建类型。 -->
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

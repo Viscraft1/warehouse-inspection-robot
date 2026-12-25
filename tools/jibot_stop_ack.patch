@@ -1,0 +1,36 @@
+diff --git a/src/z_action.c b/src/z_action.c
+--- a/src/z_action.c
++++ b/src/z_action.c
+@@ -198,3 +198,4 @@
+ 	} else if(pos = str_contain_str(cmd, (u8 *)"$DST!"), pos) {
++		do_wave_stop();
+ 		group_do_ok  = 1;
+ 		for(i=0;i<DJ_NUM;i++) {
+@@ -203,4 +204,5 @@
+ 		}
+ 		zx_uart_send_str((u8 *)"#255PDST!");//总线停止
++		uart1_send_str((u8 *)"DIGUA_JIBOT_STOP_V1\r\n");
+ 	} else if(pos = str_contain_str(cmd, (u8 *)"$DST:"), pos) {
+ 		if(sscanf((char *)cmd, "$DST:%d!", &index)) {
+@@ -596,6 +598,12 @@
+ static u32 wave_ms_bak = 0;
+ static u16 wave_delay = 0;
+ static u8  wave_boot_wait = 0;	//1=正在等回中位完成
+ 
++void do_wave_stop(void) {
++	wave_state = 0xFF;
++	wave_boot_wait = 0;
++	wave_delay = 0;
++}
++
+ //生成并下发一个阶段的指令
+ static void wave_send(u8 step) {
+diff --git a/src/z_action.h b/src/z_action.h
+--- a/src/z_action.h
++++ b/src/z_action.h
+@@ -51,4 +51,5 @@
+ #define WAVE_ON_BOOT	1
+ 
++void do_wave_stop(void);
+ void do_wave_boot(void);	//上电自启：先回中位再右摆
+ void do_wave_start(void);	//预设动作：右摆 启动

@@ -1,0 +1,16 @@
+[Unit]
+Description=Warehouse robot touchscreen (panel only, no automatic navigation)
+After=lightdm.service
+Wants=lightdm.service
+
+[Service]
+Type=simple
+User=root
+ExecStart=/bin/bash /root/digua/touchscreen/start.sh
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=15
+
+[Install]
+WantedBy=graphical.target

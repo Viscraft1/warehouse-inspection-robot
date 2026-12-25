@@ -1,0 +1,325 @@
+# =============================================================================
+# 导航监督节点参数
+# 功能：负责导航任务的整体调度与状态监控，协调各子模块的运行
+# =============================================================================
+navigation_supervisor_node:
+  ros__parameters:
+    global_frame: "map"                      # 全局坐标系名称，通常为 map
+    robot_base_frame: "base_footprint"       # 机器人底盘坐标系名称
+    transform_tolerance: 0.20                # TF 坐标变换容忍时间（秒），超过此时间的变换将被视为过期
+    goal_timeout: 0.0                        # 导航目标超时时间（秒），<= 0 表示禁用超时；显式取消 action 仍会清除导航任务
+
+# =============================================================================
+# 全局规划器节点参数
+# 功能：基于预定义路线生成全局路径，支持多条路线切换与过渡
+# =============================================================================
+global_planner_node:
+  ros__parameters:
+    global_frame: "map"                      # 全局坐标系名称
+    robot_base_frame: "base_footprint"       # 机器人底盘坐标系名称
+    transform_tolerance: 0.20                # TF 坐标变换容忍时间（秒）
+    global_planner:
+      global_frame: "map"                    # 规划器使用的全局坐标系
+      route_ids: ["1", "2", "3", "4", "5"]  # 可用路线 ID 列表，用于标识不同的预定义路线
+      routes_file: ""                        # 路线文件路径（CSV/JSON），launch 文件中会被替换为实际路径
+      tension: 0.8                         # 路径平滑张力系数，值越大路径越紧绷、越贴近控制点
+      min_interpolation_steps: 10            # 路径插值的最小步数，用于保证路径点足够密集
+      path_resolution_factor: 10.0           # 路径分辨率因子，控制路径点采样的精细程度
+      trim_distance: 0.15                    # 路径末端裁剪距离（米），去除路径终点附近多余的点
+      route_start_skip_distance: 0.3         # 路线起始跳过距离（米），避免机器人从路线起点开始时的回退
+      transition_turn_radii: [0.40, 0.55]    # 路线切换时的转弯半径列表（米），用于生成平滑的过渡弧线
+      transition_reverse_prep_distances: [0.0, 0.40, 0.70]  # 路线切换前倒车准备距离列表（米），支持多级倒车
+      transition_sample_interval: 0.03       # 路线过渡路径的采样间隔（米），控制过渡弧线的点密度
+      fallback_hybrid:
+        allow_reverse: false                 # Hybrid A* 是否允许倒车搜索，默认仅前进
+        allow_unknown: true                  # Hybrid A* 是否允许经过未知区域
+        lethal_cost: 100                    # 代价 >= 此值的栅格视为不可通行
+        cost_weight: 0.1                    # 栅格代价权重
+        grid_downsample_factor: 2            # 搜索网格降采样因子，>1 可加速但降低精度
+        wheelbase: 0.143                     # 车辆轴距（米）
+        max_steering_angle: 0.314        # 最大转向角（弧度）
+        yaw_bins: 18                         # 偏航角离散桶数
+        steering_samples: 5                  # 每个节点扩展的转向角采样数
+        step_distance: 0.20                  # 每个运动原语长度（米）
+        goal_tolerance: 0.2                 # 目标位置容差（米）
+        yaw_tolerance: 0.70                  # 目标朝向容差（弧度）
+        max_iterations: 80000                # 最大搜索迭代次数
+        steering_cost_weight: 0.30           # 转向代价权重
+        goal_yaw_weight: 0.05                # 启发式中的目标朝向权重
+        reverse_cost_weight: 1.0             # 倒车动作附加代价
+        direction_change_cost_weight: 2.0    # 前进/倒车切换附加代价
+        max_path_length_ratio: 8.0           # 最大搜索路径长度 / 起终点直线距离
+        sample_interval: 0.05                # 输出路径重采样间隔（米）
+        adjust_blocked_endpoints: true       # 起点/终点在障碍内时，沿该点朝向左右搜索最近可通行点
+        blocked_endpoint_search_radius: 0.40 # 起点/终点横向搜索可通行点的最大距离（米）
+
+# =============================================================================
+# 新全局规划器节点参数
+# 功能：基于 costmap 对预定义路线点逐段 A*/Hybrid A* 搜索，并拼接成全局路径
+# =============================================================================
+costmap_global_planner_node:
+  ros__parameters:
+    global_frame: "map"                      # 全局坐标系名称
+    robot_base_frame: "base_footprint"       # 机器人底盘坐标系名称
+    transform_tolerance: 0.20                # TF 坐标变换容忍时间（秒）
+    global_planner:
+      global_frame: "map"                    # 规划器使用的全局坐标系
+      route_ids: ["1", "2", "3", "4", "5"]  # 可用路线 ID 列表
+      costmap_routes_file: ""                # 新路线文件路径，launch 中默认替换为 maps/sim/costmap_global_routes.yaml
+      planner_type: "astar_bspline"           # 可选 astar、astar_bspline、hybrid_astar 或 smac_hybrid 
+      route_start_skip_distance: 0.4         # 车距首个配置点小于等于该距离时跳过首点
+      adjust_blocked_endpoints: true         # 起点/路线点/目标点 cost>0 时左右横移优先找 0 cost，否则取最低 cost
+      blocked_endpoint_search_radius: 0.50   # 横向择优搜索最大距离（米）
+      transition_turn_radii: [0.25,0.35, 0.50]    # z=-1 倒车弧线半径；不生成超过实车 30 度转向能力的过小半径
+      transition_reverse_prep_distances: [0.05,0.20, 0.55, 0.70]  # z=-1 先直线倒车再转弯；删除 0/0.15m，强制至少预倒 0.40m
+      transition_sample_interval: 0.05       # z=-1 动态倒车采样间隔（米）
+      astar:
+        allow_unknown: true                  # Grid A* 是否允许经过未知区域
+        lethal_cost: 240                     # Grid A* 代价 >= 此值的栅格视为不可通行；降低可避免先穿高cost膨胀区再被B样条推开
+        cost_weight: 6.0     #8.0               # Grid A* 栅格代价权重
+        grid_downsample_factor: 1            # Grid A* 搜索网格降采样因子
+        max_iterations: 200000               # Grid A* 最大搜索迭代次数
+        sample_interval: 0.05                # Grid A* 输出路径重采样间隔（米）
+      astar_bspline:
+        min_turning_radius: 0.55             # 最小转弯半径（米）；越大路径越平顺但更难贴近窄弯
+        control_point_spacing: 0.20          # 从 A* 路径抽取 B 样条控制点的间距（米）；越大控制点更少、更平滑但更可能偏离
+        sample_interval: 0.05                # B 样条输出采样间隔（米）
+        iterations: 12                       # 控制点优化迭代次数；越大越慢但可能更平滑
+        data_weight: 0.95                    # 贴近原 A* 路径的权重；越大越不偏离原路径
+        smooth_weight: 0.22                  # 平滑权重；过大容易在凸形/U形弯道内切
+        curvature_weight: 2.00               # 曲率超限惩罚权重；越大越倾向满足最小转弯半径
+        collision_weight: 20.0               # 碰撞采样惩罚权重；越大越不接受穿障的优化结果
+        max_point_shift: 0.24                # 单个控制点允许偏离 A* 抽稀点的最大距离（米）
+        shortcut_enabled: false              # 优化前是否尝试直连裁剪多余折点；U形弯建议关闭，避免产生内切捷径
+        collision_sample_interval: 0.05      # 碰撞评分采样间隔（米）
+        clearance_weight: 1.2                # 障碍间隙权重；越大越远离高cost/障碍，过大可能外扩或抖动
+        clearance_cost_threshold: 10.0       # cost高于该值才产生间隙惩罚；避免弱膨胀代价在直线段持续横向拉扯
+        clearance_search_radius: 0.45        # 局部障碍搜索半径（米）；过大会被远处墙/障碍拉出波浪
+        clearance_max_step: 0.025            # 单轮间隙外推最大步长（米）；越大响应越强但更容易抖动
+      corridor_minimum_snap:
+        corridor_half_width: 0.70            # 安全走廊半宽（米），0.1m 分辨率下约等于参考代码 7 cells
+        corridor_extend: 0.80                # 每段走廊前后延伸（米），0.1m 分辨率下约等于参考代码 8 cells
+        corner_angle_threshold_deg: 30.0     # 抽稀时保留的拐角阈值（度）
+        corner_dilate_points: 1              # 拐角前后额外保留点数，避免拐角信息被过度抽稀
+        min_keypoint_spacing: 0.10           # 优化关键点最小间距（米）
+        iterations: 120                      # projected-gradient minimum-snap 迭代次数
+        step_size: 0.04                      # 每轮优化步长
+        snap_weight: 1.0                     # 四阶差分平滑权重
+        center_weight: 1.0                   # 走廊质心吸引权重
+        data_weight: 0.25                    # 贴近 A* 抽稀关键点权重
+        max_point_shift: 0.45                # 单点相对原始关键点最大偏移（米）
+        collision_sample_interval: 0.05      # 输出路径碰撞检查采样间隔（米）
+        sample_interval: 0.05                # 输出路径重采样间隔（米）
+        fallback_to_astar: false              # 优化失败或碰撞时回退到原始 A* 路径
+      smac_hybrid:
+        motion_model: "REEDS_SHEPP"          # Nav2 Smac 运动模型；REEDS_SHEPP 允许倒车，DUBIN 只前进
+        allow_unknown: true                  # 是否允许经过未知栅格
+        tolerance: 0.20                      # 目标位置容差（米）；Smac 内部按 costmap 分辨率换算为 cell
+        max_iterations: 100000000              # 单段最大搜索迭代次数
+        max_on_approach_iterations: 1000     # 进入目标容差后继续优化的最大迭代次数
+        max_planning_time: 5.0               # 单段最大规划时间（秒）
+        angle_quantization_bins: 36          # 朝向离散桶数；越大姿态越细，搜索越重
+        minimum_turning_radius: 0.35         # 最小转弯半径（米）；内部换算为 cell 单位
+        lookup_table_size: 10.0              # Dubins/Reeds-Shepp 距离启发式查表尺寸（米）
+        cache_obstacle_heuristic: false      # 是否缓存障碍启发式；同终点重复规划可能更快，占用更多内存
+        allow_reverse_expansion: true        # Analytic expansion 是否允许倒车扩展
+        non_straight_penalty: 0.1           # 非直行动作惩罚；越大越偏向直线
+        change_penalty: 0.1                 # 换向/动作变化惩罚；越大越少换挡或急变
+        reverse_penalty: 2.10                # 倒车惩罚；仅 REEDS_SHEPP 有明显作用
+        cost_penalty: 5.0                    # costmap 代价惩罚；越大越远离障碍
+        retrospective_penalty: 0.015         # 回溯惩罚；Nav2 Smac 默认搜索整形参数
+        analytic_expansion_ratio: 3.5        # 尝试解析连接目标的频率比例
+        analytic_expansion_max_length: 1.2   # 解析连接最大长度（米）；内部换算为 cell
+        sample_interval: 0.05                # 输出路径重采样间隔（米）
+        footprint_radius: 0.25               # 圆形碰撞 footprint 半径（米）
+        possible_inscribed_cost: 200.0       # 可能进入 footprint 精检的代价值阈值
+      fallback_hybrid:
+        allow_reverse: false                  # 是否允许倒车扩展；true 可显著提高窄空间/姿态调整成功率，但搜索分支约翻倍，可能更慢且路径可能包含倒车段
+        allow_unknown: true                  # 是否允许经过未知栅格(NO_INFORMATION)；true 更容易在地图边界/未观测区成功，false 更保守但更容易失败
+        lethal_cost: 150                     # 障碍阈值，cost >= 此值视为不可通行；调大更敢贴近障碍、成功率可能升高，调小更保守但可能无路
+        cost_weight: 0.29                    # 栅格代价惩罚权重；越大越远离高代价区域但绕路/耗时增加，越小越偏向短路径
+        grid_downsample_factor: 1            # 搜索网格降采样倍数；越大搜索更快、内存更少，但窄通道会被粗化堵死，1 最精细但最慢
+        wheelbase: 0.143                     # 车辆轴距（米）；必须接近实车，影响转弯半径计算，偏差大会导致规划轨迹不可跟踪
+        max_steering_angle: 1.5            # 最大前轮转角（弧度）；越大越容易转进窄弯、成功率提高，但超过实车能力会生成跟不住的路径
+        yaw_bins: 18                         # 朝向离散桶数；越大姿态更精细但状态数线性增加，太小会导致终点 yaw 难满足或路径抖
+        steering_samples: 9                 # 每次扩展采样的转角数量；越大动作更多、成功率可能提高但更慢，3/5/7 常用
+        step_distance: 0.05                  # 单个运动原语长度（米）；越大扩展更快但容易跨过窄空间/碰撞检测粗，越小更细但节点数更多
+        goal_tolerance: 0.20                 # 目标位置容差（米）；越大越容易成功且更快，太小会在目标附近反复搜索
+        yaw_tolerance: 0.70                  # 最终目标朝向容差（弧度）；只对普通目标和路线最后一段硬约束，越大越容易成功，约0.70=40度
+        max_iterations: 80000000                # 单段最大扩展次数；太小会提前失败，太大可能卡顿；失败日志接近该值通常说明约束过紧或无可行路
+        steering_cost_weight: 0.1           # 转向惩罚；越大越偏向直线/小转角，路径平顺但窄弯更易失败，越小更愿意急转
+        goal_yaw_weight: 0.2                # 启发式中的目标朝向软权重；越大越早调整朝向但可能绕路，0 表示主要按距离靠近目标
+        reverse_cost_weight: 1.0             # 倒车惩罚；仅 allow_reverse=true 时生效，越大越少倒车，过大可能让必须倒车的场景失败
+        direction_change_cost_weight: 2.0    # 前进/倒车切换惩罚；越大越少换挡、路径更自然，过大可能降低窄空间成功率
+        max_path_length_ratio: 15.0           # 允许搜索路径长度相对起终点直线距离的最大倍数；越大越可能绕出可行路但更慢，太小会剪掉必要绕行
+        sample_interval: 0.05                # 输出路径重采样间隔（米）；越小路径点越密、控制更细，但消息更大；不影响搜索成功率
+
+# =============================================================================
+# 局部避障节点参数
+# 功能：检测全局路径上的障碍物，生成局部绕行路径以避开障碍
+# =============================================================================
+local_avoidance_node:
+  ros__parameters:
+    global_frame: "map"                      # 全局坐标系名称
+    robot_base_frame: "base_footprint"       # 机器人底盘坐标系名称
+    transform_tolerance: 0.20                # TF 坐标变换容忍时间（秒）
+    enabled: true                            # 是否启用局部避障功能
+    replan_frequency: 10.0                   # 局部路径重规划频率（Hz）
+    segment_bypass:
+      scan_distance: 3.0                     # 路径扫描距离（米），从机器人当前位置向前扫描的最大距离
+      pre_margin: 0.30                       # 被遮挡段前方安全边距（米），在障碍物前多留出的距离
+      post_margin: 0.50                      # 被遮挡段后方安全边距（米），在障碍物后多留出的距离
+      pre_point_margin: 3                    # 被遮挡段前方安全边距（路径点数），以点数为单位的前置余量
+      post_point_margin: 5                   # 被遮挡段后方安全边距（路径点数），以点数为单位的后置余量
+      min_blocked_length: 0.05               # 最小被遮挡段长度（米），小于此长度的遮挡将被忽略
+      min_replace_length: 0.05               # 最小替换路径长度（米），生成的绕行路径至少需要此长度
+      prune_search_distance: 4.0             # 剪枝搜索距离（米），绕行路径搜索的最大范围
+      start_projection_max_distance: 0.80    # 起点反向外推最大距离（米），用于从障碍物内退到安全起点
+      smoothing_enabled: true                # 是否启用绕行路径平滑处理
+      smoothing_collision_check: false        # 平滑处理时是否进行碰撞检测
+      astar_allow_unknown: false             # A* 搜索是否允许经过未知区域（false 表示只走已知区域）
+      astar_lethal_cost: 150                 # A* 搜索的致命代价阈值，代价 >= 此值的栅格视为不可通行
+      astar_cost_weight: 0.10               # A* 搜索的代价权重，用于平衡路径长度与障碍物距离
+      astar_grid_downsample_factor: 1        # A* 搜索网格降采样因子，>1 时可加速搜索但降低精度
+      hybrid_wheelbase: 0.143               # Hybrid A* 规划器的车辆轴距（米），用于运动学约束
+      hybrid_max_steering_angle: 0.5    # Hybrid A* 最大转向角（弧度），约 36 度
+      hybrid_yaw_bins: 36                    # Hybrid A* 偏航角离散化桶数，将 360° 分为 36 个方向
+      hybrid_steering_samples: 7             # Hybrid A* 转向角采样数，每个节点扩展时尝试的转向角数量
+      hybrid_step_distance: 0.10             # Hybrid A* 搜索步长（米），每次扩展的距离
+      hybrid_goal_tolerance: 0.1             # Hybrid A* 目标位置容差（米），到达此范围内视为到达目标
+      hybrid_yaw_tolerance: 0.40            # Hybrid A* 目标偏航角容差（弧度），约 40 度
+      hybrid_max_iterations: 20000           # Hybrid A* 最大迭代次数，防止搜索耗时过长
+      hybrid_steering_cost_weight: 0.10     # Hybrid A* 转向代价权重，值越大越倾向于走直线
+      hybrid_goal_yaw_weight: 0.05          # Hybrid A* 目标偏航角代价权重，用于到达目标时的朝向优化
+      hybrid_max_path_length_ratio: 5.0      # Hybrid A* 最大路径长度比，结果路径长度 / 直线距离的最大比值
+      hybrid_search_lateral_margin: 0.8      # Hybrid A* 搜索横向安全边距（米），搜索时远离障碍物的距离
+      sample_interval: 0.05                  # 路径采样间隔（米），用于代价地图碰撞检测的采样密度
+      route_sample_interval: 0.05            # 路线采样间隔（米），用于将路线离散化为路径点的密度
+
+# =============================================================================
+# Pure Pursuit 控制节点参数
+# 功能：纯追踪控制器，根据前方路径点计算线速度和角速度指令
+# =============================================================================
+pure_pursuit_node:
+  ros__parameters:
+    global_frame: "map"                      # 节点查找机器人位姿时使用的全局坐标系
+    robot_base_frame: "base_footprint"       # 节点查找机器人位姿时使用的底盘坐标系
+    transform_tolerance: 0.20                # 节点 TF 查询超时时间（秒）
+    pure_pursuit:
+      # 坐标与 TF
+
+      global_frame: "map"                    # 控制器内部路径和机器人位姿统一到的全局坐标系
+      robot_base_frame: "base_footprint"     # 纯追踪几何计算使用的车体坐标系
+      transform_tolerance: 0.20              # 控制器路径点/目标点 TF 查询超时时间（秒）
+
+      # 前瞻点控制
+      min_lookahead_distance: 0.52            # 最小前视距离（米）；曲率提前选点也不能小于该距离
+      max_lookahead_distance: 1.50           # 最大前视距离（米）
+      lookahead_ratio: 0.45 #    0.46              # 前视距离 = min_lookahead_distance + abs(current_speed) * lookahead_ratio，并受 max_lookahead_distance 限制
+
+      # 速度控制
+      max_linear_velocity: 1.1               # 最大前进线速度（m/s）
+      max_reverse_velocity: 1.0             # 最大倒车线速度幅值（m/s）
+      accel_limit_per_cycle: 0.6         # 每个控制周期最大加速增量（m/s），控制周期约 50ms
+      decel_limit_per_cycle: 0.6           # 每个控制周期最大减速增量（m/s）
+      speed_filter_alpha: 0.80              # 线速度一阶低通系数；1.0 表示关闭滤波，越小越平滑但响应越慢
+
+      # 转向控制
+      wheelbase: 0.143                       # 车辆轴距（米），用于把前轮等效转角换算为 /cmd_vel.angular.z
+      max_angular_velocity: 30.0             # 历史命名：最大前轮等效转角（度），不是 /cmd_vel.angular.z 角速度
+      decel_angle_threshold: 8.0            # 转向减速触发阈值（度）；纯追踪计算出的前轮等效转角超过此值时减速
+      decel_ratio: 0.5                  # 转向减速比例系数，越大减速越明显
+      max_angular_vel: 0.9              # 历史命名：急转弯时的线速度上限（m/s），不是角速度
+
+      # 弯道预减速
+      curve_detection_window_distance: 0.50  # 曲率检测窗口长度（米），用于判断前方局部路径是否持续转弯
+      curve_curvature_threshold: 1.50        # 弯道触发曲率阈值（rad/m），约等于 1 / 转弯半径
+      curve_min_turn_angle: 0.60             # 弯道触发最小净转角（rad），过滤直线上的轻微突起
+      curve_turn_consistency_ratio: 0.80     # 转向一致性阈值（0~1），越接近 1 表示窗口内越持续同向转弯
+      curve_slowdown_min_factor: 0.60        # 弯道预减速最低速度比例，避免预览限速把车压得过慢
+
+      # 倒车控制
+      reverse_lookahead_ratio: 0.8        # 倒车时的前视距离缩放系数；最终仍不允许低于 min_lookahead_distance
+      reverse_check_distance: 0.25           # 倒车判定短前视距离（米）；短前视点落在车体后方时进入倒车模式
+
+      # 到达判定
+      goal_tolerance: 0.30                   # 目标位置容差（米），机器人距离目标小于此值时判定到达
+      goal_checker:
+        yaw_goal_tolerance: 1.0          # 目标偏航容差（弧度），约 34 度
+      # 兼容旧参数
+      decel_velocity_threshold: 0.20         # 兼容旧参数：未配置 accel_limit_per_cycle 时作为每周期加速限幅（m/s）
+      lateral_error_threshold: 0.15          # 兼容旧参数：当前前瞻点选择已改为曲率检测，不再用该阈值提前选点
+
+# =============================================================================
+# 目标检查器节点参数
+# 功能：判断机器人是否已到达导航目标点（位置 + 朝向）
+# =============================================================================
+origincar_goal_checker:
+  ros__parameters:
+    goal_tolerance: 0.30                     # 目标位置容差（米），机器人距目标点小于此距离认为到达
+    yaw_goal_tolerance: 1.0               # 目标偏航角容差（弧度），约 60 度，到达时允许的朝向偏差
+
+# =============================================================================
+# 代价地图节点参数
+# 功能：维护静态地图 + 动态障碍物信息的代价地图，供规划器使用
+# =============================================================================
+costmap_node:
+  ros__parameters:
+    map_yaml: ""                             # 静态地图 YAML 文件路径，launch 文件中会被替换为实际路径
+    keepout_yaml: ""                         # 禁行区域 YAML 文件路径，launch 文件中会被替换
+    map_frame: "map"                         # 地图坐标系名称
+    robot_frame: "base_footprint"            # 机器人坐标系名称
+    transform_tolerance: 0.2                 # TF 坐标变换容忍时间（秒）
+    update_frequency: 10.0                   # 代价地图更新频率（Hz）
+    score_topic: "/laser_predictive_localizer/score"  # 激光定位匹配得分话题，std_msgs/Float32
+    score_timeout: 1.0                       # 匹配得分超时时间（秒），超时后证据权重为0；<=0表示不超时
+    static_map:
+      occupied_thresh: 0.65                  # 占据阈值，栅格占据概率 >= 此值视为障碍物
+      free_thresh: 0.25                      # 空闲阈值，栅格占据概率 <= 此值视为可通行
+      inflation_radius: 0.05                 # 障碍物膨胀半径（米），在障碍物周围扩展的不可通行区域
+      cost_scaling_factor: 0.2             # 代价衰减系数，控制膨胀区域内代价的衰减速度，值越大衰减越快
+    keepout:
+      inflation_radius: 0.35                 # 禁行区线性膨胀半径（米），从max_cost线性衰减到0
+      lethal_cost: 254                       # 禁行区本体不衰减代价值
+      max_cost: 100                          # 禁行区膨胀起始代价值
+    wall_filter:
+      clearance_radius: 0.15                 # 原始墙体附近噪点排除半径（米），真实障碍物不会出现在墙 15cm 内
+    obstacle_range_offset:
+      distance: 0.04                         # 墙边过滤后的障碍点沿激光束远离雷达方向增加距离（米）
+    evidence:
+      decay: 1                               # 证据衰减速率，每帧衰减的像素值，用于动态障碍物的遗忘
+      increment: 70                          # 证据增量，每次检测到障碍物时增加的像素值
+      threshold: 200 #210                         # 证据阈值，像素值 >= 此值视为障碍物存在
+      min_score: 0.75                         # 定位匹配得分低于此值时不增加证据
+      score_scale: 0.85                       # 证据权重 = clamp(定位匹配得分 * 此系数, 0, 1)
+    cone_memory:
+      enabled: true                          # 锥桶点位留存开关；发布 scan/start 命令后才会写入留存点
+      command_topic: "/cone_memory_command"  # 锥桶留存命令话题，std_msgs/String
+      status_topic: "/cone_memory_status"    # 锥桶留存状态话题，std_msgs/String
+      scan_duration: 2.0                     # 收到扫描命令后的留存采集时长（秒），<=0 表示一直采集直到 stop
+      activation_radius: 0.36                # 小车进入留存锥桶该半径内时，使用 persistent_evidence
+      merge_radius: 0.10                     # 留存锥桶中心合并半径（米），与聚类半径保持一致
+      keep_stored_cones_in_costmap: true     # 留存锥桶持续参与代价地图膨胀
+      persistent_evidence:
+        decay: 0                             # 进入留存锥桶外扩范围内时使用的更持久衰减
+        increment: 70                        # 更持久证据增量
+        threshold: 100                       # 更持久证据阈值
+        min_score: 0.35                       # 定位匹配得分低于此值时不增加证据
+        score_scale: 1.0                     # 更持久证据的匹配得分比例系数
+    obstacle_clustering:
+      enabled: true                          # 后置聚类开关，仅影响膨胀中心点，不影响证据评分
+      cluster_radius: 0.10                   # 确认点聚类半径（米），障碍间距约 1m 时避免相邻障碍误合并
+    cone_inflation:
+      inflation_radius: 0.36               # 锥桶膨胀半径（米），锥桶周围扩展的不可通行区域
+      lethal_radius: 0.25                    # 锥桶中心周围保持致命代价的半径（米），之后开始衰减
+      cost_scaling_factor: 0.3               # 锥桶代价衰减系数，值越大衰减越快，锥桶的影响范围越小
+      max_cost: 254                          # 锥桶lethal_radius内保持的最高代价值
+      min_cost: 150                            # 锥桶inflation_radius边缘的最低代价值
+      # ——————————————————————————————————————————————————————————
+      # 特殊膨胀区域: 区域内扫到的锥桶使用不同于上述全局默认的膨胀参数
+      # 格式: [center_x, center_y, zone_radius, inflation_radius,
+      #        lethal_radius, max_cost, min_cost, cost_scaling_factor]
+      # 一个锥桶只匹配第一个包含它的区域, 未匹配任何区域则使用全局默认参数
+      special_zones:
+         sz_0: [-0.10, 4.13, 0.3, 0.15, 0.35, 254.0, 180.0, 0.4]
+         sz_1: [4.13, 4.13, 0.3, 0.15, 0.40, 254.0, 170.0, 0.35]

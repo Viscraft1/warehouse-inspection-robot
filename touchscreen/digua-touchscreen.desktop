@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=打开巡检面板
+Comment=只打开触控面板，不自动启动导航或巡检
+Exec=/usr/bin/sudo -n /usr/bin/systemctl start digua-touchscreen.service
+Icon=system-run
+Terminal=false
+StartupNotify=false
+Categories=Utility;

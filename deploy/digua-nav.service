@@ -1,0 +1,38 @@
+# Digua 巡检 —— 开机自动拉起导航栈（待命状态）
+#
+# 安装方式：sudo bash /root/digua/deploy/install.sh
+# 日志查看：journalctl -u digua-nav -f
+#
+# 说明：
+#   本服务只把导航栈拉起来并进入待命，不会自动开始巡检。
+#   真实巡检由 digua-web.service 提供网页上的"开始巡检"按钮触发。
+#   start_nav.sh 第 23 行是 INPUT_MODE="$1"，传 1 即走默认模式，
+#   交互菜单不会出现，因此无需修改任何现有脚本。
+
+[Unit]
+Description=Digua inspection navigation stack (standby)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/digua
+Environment="HOME=/root"
+
+# -l 让 bash 加载登录环境；ROS 各 setup.bash 由 start_nav.sh 自己 source
+ExecStart=/bin/bash -lc '/root/digua/scripts/start_nav.sh 1'
+
+# ros2 launch 响应 SIGINT 才会优雅收尾，避免进程被硬杀
+KillSignal=SIGINT
+KillMode=mixed
+TimeoutStopSec=25
+
+Restart=on-failure
+RestartSec=5
+
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

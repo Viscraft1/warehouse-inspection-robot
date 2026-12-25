@@ -1,0 +1,30 @@
+# Digua 巡检 —— 开机自动拉起网页控制台（手机访问 :8080）
+#
+# 安装方式：sudo bash /root/digua/deploy/install.sh
+# 日志查看：journalctl -u digua-web -f
+#
+# 说明：
+#   本服务本身不依赖导航栈是否已就绪，网页会自己显示"巡检服务尚未就绪"，
+#   等导航栈起来后"开始巡检"按钮才会亮起，所以两者启动顺序不敏感。
+
+[Unit]
+Description=Digua inspection web console
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/digua
+Environment="HOME=/root"
+
+ExecStart=/bin/bash -lc 'source /opt/ros/humble/setup.bash && exec python3 /root/digua/deploy/web_control.py --ros-args -p port:=8080'
+
+Restart=on-failure
+RestartSec=5
+
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

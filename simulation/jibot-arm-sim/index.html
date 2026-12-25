@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jibot1-32 机械臂仿真 · 拖动示教</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Jibot1-32 机械臂 · 拖动仿真</h1>
+  <div class="hint">用鼠标拖动彩色关节手柄或末端夹爪，自动记录关键帧；按「播放」连贯执行。</div>
+</header>
+
+<main>
+  <section class="stage">
+    <canvas id="cv" width="860" height="700"></canvas>
+
+    <div class="tolbox">
+      <label>动作容差 <output id="tolOut">±2°</output>
+        <input type="range" id="tol" min="0" max="6" step="1" value="2">
+      </label>
+      <label>过渡时间 <output id="tsdOut">1500ms</output>
+        <input type="range" id="tsd" min="200" max="4000" step="100" value="1500">
+      </label>
+      <label>拖动阻尼 <output id="dampOut">中</output>
+        <input type="range" id="damp" min="0" max="100" step="5" value="45">
+      </label>
+      <label>初始偏差 <output id="biasOut">0</output>
+        <input type="range" id="bias" min="-500" max="500" step="10" value="0">
+      </label>
+      <div class="togglerow">
+        <label class="chk"><input type="checkbox" id="showCode" checked>显示下位机指令</label>
+        <label class="chk"><input type="checkbox" id="showTrail" checked>显示末端轨迹</label>
+      </div>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <div class="joints" id="joints"></div>
+
+    <div class="row">
+      <button id="btnAdd" class="primary">＋ 记录当前姿态</button>
+      <button id="btnPoseGoto">只回这一帧</button>
+    </div>
+
+    <h2>关键帧 <span class="count" id="kfCount">0</span></h2>
+    <ol class="kf" id="kfList"></ol>
+
+    <div class="row">
+      <button id="btnPlay" class="primary">▶ 播放</button>
+      <button id="btnLoop">↻ 循环</button>
+      <button id="btnHome">回到中位</button>
+    </div>
+
+    <h2>动作库</h2>
+    <div class="row">
+      <input id="libName" placeholder="动作名称，如 wave-left">
+      <button id="btnSaveLib">保存</button>
+    </div>
+    <ul class="lib" id="libList"></ul>
+
+    <div class="row">
+      <button id="btnExportJson">导出 JSON</button>
+      <button id="btnExportCmd">导出指令 txt</button>
+      <label class="filebtn">导入 JSON<input type="file" id="fileImport" accept=".json"></label>
+    </div>
+
+    <details class="ref">
+      <summary>与实机对接的技术口径</summary>
+      <div class="refbody">
+        <p><b>角度↔脉宽</b>（取自 z_kinematics.c，0 号通道）</p>
+        <pre>pwm = 1500 - 2000 * θ / 270   (θ>0 为左)
+θ    = (1500 - pwm) * 270 / 2000</pre>
+        <p>1~5 号通道在逆运动学里是反向符号（pwm = 1500 + 2000·θ/270）。本仿真以<b>机构实际方向</b>为准，符号标定后写进 <code>sign</code>。</p>
+        <p><b>脉宽硬限位</b> P500~P2497，对应 ±54° 名义量程；本仿真按 ±90° 机构可用范围建模。</p>
+        <p><b>下位机动作指令</b>：每条 <code>#iiiPppppTtttt!</code>，可一条多帧同步插值。</p>
+        <p><b>轨迹容差</b>：本项目下位机轨迹接口为 <code>$KMS:x,y,z,time!</code>（kinematics_move）。本仿真导出的容差帧严格按此格式，但接口目前只消费 x/y/z 与 time，不消费容差字段——<b>实机执行前需确认这段解析逻辑</b>。</p>
+      </div>
+    </details>
+  </aside>
+</main>
+
+<footer>
+  <span id="status">就绪</span>
+  <span class="sep">·</span>
+  <span>中位 = 全部 1500 · 数据存在浏览器 localStorage</span>
+</footer>
+
+<script src="js/kinematics.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/render.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

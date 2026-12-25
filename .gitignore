@@ -1,0 +1,23 @@
+# ROS 2 / colcon generated output
+build/
+install/
+log/
+__pycache__/
+*.py[cod]
+*.log
+.vscode/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+# Local deployment and experiment data
+/maps/real/*
+!/maps/real/README.md
+/maps/real copy/
+/.backup-*/
+/.dsh-meow/
+/release-jibot1/
+/_*.sh

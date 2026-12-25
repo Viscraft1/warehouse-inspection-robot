@@ -1,0 +1,42 @@
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "Horizon, x5";
+
+	fragment@0 {
+		target = <&i2c5>;
+
+		__overlay__ {
+			status = "disabled";
+		};
+	};
+
+	fragment@1 {
+		target = <&lsio_iomuxc>;
+
+		__overlay__ {
+			uart3_tx_pins: uart3-txgrp {
+				/*
+				 * 40-pin I2C5_SDA:
+				 * LSIO_UART3_TX, LSIO_PINMUX_3, BIT_OFFSET22,
+				 * MUX_ALT0, 3.3 V pull-up, drive strength 2.
+				 */
+				horizon,pins = <
+					0x0b 0x84 0x16 0x00
+					&pconf_drv_pu_ds2_3v3
+				>;
+			};
+		};
+	};
+
+	fragment@2 {
+		target = <&uart3>;
+
+		__overlay__ {
+			status = "okay";
+			pinctrl-names = "default";
+			pinctrl-0 = <&uart3_tx_pins>;
+		};
+	};
+};

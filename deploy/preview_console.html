@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Digua 巡检控制台</title>
+<style>
+:root{--bg:#101418;--card:#1a2027;--line:#2b3540;--fg:#e8eef4;--muted:#8b9aa8;
+--ok:#35c46b;--bad:#e5544b;--accent:#3d8bfd;}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font-size:16px;
+line-height:1.5;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
+h1{font-size:19px;font-weight:600;margin:0 0 4px;}
+.sub{color:var(--muted);font-size:13px;margin-bottom:18px;}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px;}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;}
+.card.wide{grid-column:1/-1;}
+.label{color:var(--muted);font-size:12px;margin-bottom:6px;}
+.value{font-size:22px;font-weight:600;letter-spacing:.5px;}
+.value.small{font-size:15px;font-weight:400;color:#c3d0dc;}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:middle;}
+button{width:100%;padding:18px;font-size:18px;font-weight:600;border:none;border-radius:12px;
+color:#fff;background:var(--line);margin-bottom:10px;cursor:pointer;font-family:inherit;}
+button.primary{background:var(--accent);}
+button.primary:disabled{background:#242c35;color:#61707e;}
+button.danger{background:#3a2224;color:#ff9a92;}
+button:active{opacity:.72;}
+.row{display:flex;gap:8px;}
+.row button{margin-bottom:0;font-size:14px;padding:14px 8px;}
+.msg{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--card);
+border:1px solid var(--line);font-size:13px;color:var(--muted);min-height:44px;}
+.msg.err{color:#ff9a92;border-color:#5a2b28;}
+.msg.ok{color:#7ee0a5;border-color:#245139;}
+</style>
+<script>
+(function(){
+  var MOCK = {state:"IDLE", state_label:"待命（IDLE）", state_color:"#8b9aa8",
+    score:0.62, min_score:0.35, localized:true, can_start:true, reason:"",
+    host:"小车地址 192.168.1.42:8080 \u00b7 预览模式"};
+  window.fetch = function(u, o){
+    var url = String(u);
+    if (url.indexOf('/api/status') >= 0) {
+      return Promise.resolve({json: function(){ return Promise.resolve(MOCK); }});
+    }
+    return Promise.resolve({json: function(){
+      return Promise.resolve({ok:true, message:"预览模式：未连接小车，仅展示界面"});
+    }});
+  };
+})();
+</script>
+</head>
+<body>
+<h1>Digua 巡检控制台</h1>
+<div class="sub" id="host">正在连接…</div>
+
+<div class="grid">
+  <div class="card">
+    <div class="label">巡检状态</div>
+    <div class="value" id="state">—</div>
+  </div>
+  <div class="card">
+    <div class="label">定位分数</div>
+    <div class="value" id="score">—</div>
+  </div>
+</div>
+
+<button class="primary" id="btnStart" disabled>开始巡检</button>
+<div class="row">
+  <button class="danger" id="btnStop">停止</button>
+  <button id="btnCw">顺时针</button>
+  <button id="btnCcw">逆时针</button>
+</div>
+
+<div class="msg" id="msg">正在读取小车状态…</div>
+
+<script>
+function setMsg(text, cls){
+  var el = document.getElementById('msg');
+  el.textContent = text || '';
+  el.className = 'msg' + (cls ? ' ' + cls : '');
+}
+function call(url){
+  setMsg('正在下发指令…');
+  return fetch(url, {method:'POST'}).then(function(r){return r.json();})
+    .then(function(j){
+      if (j.ok) { setMsg(j.message, 'ok'); }
+      else if (j.needs_force) {
+        if (confirm(j.message + '\n\n仍然强行启动吗？')) {
+          return fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + 'force=1', {method:'POST'})
+            .then(function(r){return r.json();})
+            .then(function(k){ setMsg(k.message, k.ok ? 'ok' : 'err'); });
+        } else { setMsg(j.message); }
+      }
+      else { setMsg(j.message, 'err'); }
+    })
+    .catch(function(e){ setMsg('请求失败：' + e, 'err'); })
+    .then(refresh);
+}
+function refresh(){
+  fetch('/api/status').then(function(r){return r.json();}).then(function(s){
+    document.getElementById('host').textContent = s.host || '';
+    var st = document.getElementById('state');
+    st.textContent = s.state_label + '（' + s.state + '）';
+    st.style.color = s.state_color;
+    var sc = document.getElementById('score');
+    sc.innerHTML = '<span class="dot" style="background:'
+      + (s.localized ? 'var(--ok)' : 'var(--bad)') + '"></span>'
+      + s.score.toFixed(3) + ' / ' + s.min_score.toFixed(2);
+    var btn = document.getElementById('btnStart');
+    btn.disabled = !s.can_start;
+    if (!s.can_start && s.reason) { setMsg(s.reason); }
+  }).catch(function(){
+    document.getElementById('host').textContent = '与小车失去连接';
+  });
+}
+document.getElementById('btnStart').onclick = function(){ call('/api/start'); };
+document.getElementById('btnStop').onclick  = function(){ call('/api/cancel'); };
+document.getElementById('btnCw').onclick    = function(){ call('/api/switch?dir=1'); };
+document.getElementById('btnCcw').onclick   = function(){ call('/api/switch?dir=-1'); };
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>
